@@ -57,4 +57,21 @@ mod tests {
         assert!(is_newer("v2.1", "2.0.0"));
         assert!(is_newer("v3.0.0-beta", "2.0.0"));
     }
+
+    /// Network test: what the app's update check sees right now.
+    /// Run with VC_TEST_UPDATE=1 cargo test --release live_update_check -- --nocapture
+    #[test]
+    fn live_update_check() {
+        if std::env::var("VC_TEST_UPDATE").is_err() {
+            return;
+        }
+        match latest_release() {
+            Ok((tag, url)) => {
+                println!("latest release: {tag} ({url})");
+                println!("this build {VERSION}: newer available = {}", is_newer(&tag, VERSION));
+                println!("an older 1.1.0 build would offer the update: {}", is_newer(&tag, "1.1.0"));
+            }
+            Err(e) => println!("update check failed (handled, no crash): {e}"),
+        }
+    }
 }
