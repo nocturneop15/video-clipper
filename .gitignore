@@ -1,0 +1,7 @@
+build/
+dist/
+ffmpeg_dl/
+ffmpeg.exe
+*.spec
+__pycache__/
+*.pyc
