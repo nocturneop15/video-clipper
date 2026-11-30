@@ -4,7 +4,6 @@
 
   "open_btn": "📂  Otevřít video…",
   "open_title": "Otevřít video",
-  "no_file": "Není otevřeno žádné video – klikněte na „Otevřít video…“ nebo sem přetáhněte soubor",
   "help_btn": "?  Nápověda",
   "preview_empty": "Klikněte sem a otevřete video\n\n(nebo video přetáhněte myší do tohoto okna)",
   "timeline_empty": "Po otevření videa se zde zobrazí časová osa",
@@ -13,19 +12,19 @@
 
   "nav_back10": "⏪ 10 s",
   "nav_back1": "◀ 1 s",
-  "nav_frame_back": "◁ snímek",
+  "nav_frame_back": "‹ snímek",
   "play": "▶  Přehrát",
   "pause": "⏸  Pozastavit",
-  "nav_frame_fwd": "snímek ▷",
+  "nav_frame_fwd": "snímek ›",
   "nav_fwd1": "1 s ▶",
   "nav_fwd10": "10 s ⏩",
 
   "step1": " 1.  Označte část videa ",
-  "set_start": "⟦  Nastavit ZAČÁTEK zde  (I)",
-  "set_end": "Nastavit KONEC zde  (O)  ⟧",
+  "set_start": "Nastavit ZAČÁTEK zde  (I)",
+  "set_end": "Nastavit KONEC zde  (O)",
   "go": "Přejít",
   "marked_none": "Označená část: –",
-  "marked": "Označená část: {start} → {end}   (délka {length}  ·  po vystřižení zůstane {rest})",
+  "marked": "Označená část: {start} – {end}   (délka {length}  ·  po vystřižení zůstane {rest})",
   "watch_marked": "▶  Přehrát označenou část",
 
   "step2": " 2.  Vyberte, co chcete udělat ",
@@ -96,6 +95,6 @@
   "upd_failed": "Aktualizace se nepodařilo zkontrolovat. Jste připojeni k internetu?\n\n{error}",
 
   "help_title": "{app} – Nápověda",
-  "help_text": "JAK NA TO\n1. Otevřete video (tlačítkem, přetažením do okna nebo na ikonu programu).\n2. Najděte místo, kde má část začínat (klikněte na časovou osu, použijte tlačítka nebo šipky) a stiskněte „Nastavit ZAČÁTEK zde“.\n3. Najděte místo, kde má končit, a stiskněte „Nastavit KONEC zde“.\n   Zelenou značku ZAČÁTEK a oranžovou KONEC můžete také táhnout po časové ose\n   nebo do políček napsat čas, např. 1:23.\n4. Tlačítkem „Přehrát označenou část“ si výběr zkontrolujete.\n5. Zvolte „Uložit POUZE označenou část“ nebo „Vystřihnout označenou část“.\n\nKLÁVESNICE\nMezerník – přehrát / pozastavit    ← / → – 1 sekunda\nShift+← / → – 10 sekund            , / . – jeden snímek\nI – nastavit ZAČÁTEK               O – nastavit KONEC\nHome / End – na začátek / na konec\n\nZPŮSOBY STŘIHU\nPřesný: stříhá přesně podle značek; video se překóduje (chvíli to trvá).\nRychlý: kopíruje bez překódování (bez ztráty kvality, během sekund), ale střih může nastat jen na „klíčových snímcích“, takže může být o něco dříve, než jste označili.\n\nJAZYK\nJazyk zvolíte v poli 🌐 nahoře. Nový překlad přidáte tak, že zkopírujete lang\\en.json do složky „lang“ vedle programu, přejmenujete ho (např. de.json), přeložíte texty a program restartujete.",
+  "help_text": "JAK NA TO\n1. Otevřete video (tlačítkem, přetažením do okna nebo na ikonu programu).\n2. Najděte místo, kde má část začínat (klikněte na časovou osu, použijte tlačítka nebo šipky) a stiskněte „Nastavit ZAČÁTEK zde“.\n3. Najděte místo, kde má končit, a stiskněte „Nastavit KONEC zde“.\n   Zelenou značku ZAČÁTEK a oranžovou KONEC můžete také táhnout po časové ose\n   nebo do políček napsat čas, např. 1:23.\n4. Tlačítkem „Přehrát označenou část“ si výběr zkontrolujete.\n5. Zvolte „Uložit POUZE označenou část“ nebo „Vystřihnout označenou část“.\n\nKLÁVESNICE\nMezerník – přehrát / pozastavit\nŠipka vlevo / vpravo – o 1 sekundu zpět / vpřed\nShift + šipka vlevo / vpravo – o 10 sekund\n, (čárka) / . (tečka) – o jeden snímek\nI – nastavit ZAČÁTEK,  O – nastavit KONEC\nCtrl+O – otevřít video,  Ctrl+S – uložit označenou část\nHome / End – na začátek / na konec\n\nZPŮSOBY STŘIHU\nPřesný: stříhá přesně podle značek; video se překóduje (chvíli to trvá).\nRychlý: kopíruje bez překódování (bez ztráty kvality, během sekund), ale střih může nastat jen na „klíčových snímcích“, takže může být o něco dříve, než jste označili.\n\nJAZYK\nJazyk zvolíte v poli 🌐 nahoře. Nový překlad přidáte tak, že vedle programu uložíte soubor VideoClipper.<kód>.json (např. VideoClipper.de.json – přeložená kopie en.json ze stránky projektu) a program restartujete. Program ho pouze čte.\n\nProgram nezapisuje nic kromě videí, která uložíte – žádná nastavení ani dočasné soubory.",
   "help_footer": "{app} {version} – svobodný software s otevřeným kódem. Používá FFmpeg (ffmpeg.org, GPL)."
 }

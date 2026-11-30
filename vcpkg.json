@@ -1,0 +1,12 @@
+{
+  "name": "video-clipper",
+  "version": "2.0.0",
+  "dependencies": [
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": ["avcodec", "avformat", "avfilter", "swscale", "swresample", "x264", "gpl", "vulkan", "nvcodec", "amf"]
+    }
+  ],
+  "builtin-baseline": "0a9c2fbb81bd5340c3bbc361af1212ad2bef3aa4"
+}

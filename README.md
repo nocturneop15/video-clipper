@@ -1,54 +1,60 @@
 # Video Clipper
 
-A simple video cutting tool for beginners. It is one file, **`VideoClipper.exe`**, so there's nothing to install. Download it from the [Releases](../../releases) page.
+A simple video cutting tool for beginners. It's **one file, `VideoClipper.exe`** (about 25 MB). Just run it; there's nothing to install.
 
-The app comes in 🇬🇧 English and 🇨🇿 Czech, and you can add other languages with a text file (see [Translations](#translations)).
+The interface is in 🇬🇧 English and 🇨🇿 Czech. It starts in your Windows display language, and you can switch with the 🌐 box.
 
 ## How to use
-1. Open a video. You can click **Open video…**, drag the file onto the window, or drop it onto the exe icon.
+1. Open a video. You can click **Open video…** (or press Ctrl+O), drag the file onto the window, or drop it onto the exe icon.
 2. Find where your part begins and press **Set START here** (or the I key). Find where it ends and press **Set END here** (or the O key).
    You can also drag the green and orange markers on the timeline, or type times like `1:23` into the boxes.
 3. Press **Watch marked part** to check it. The preview plays without sound.
 4. Choose one of these:
-   - **Save ONLY the marked part**: the part you marked becomes a new file.
+   - **Save ONLY the marked part** (Ctrl+S): the part you marked becomes a new file.
    - **Cut OUT the marked part, save the rest**: the part you marked is removed, and the pieces before and after it are joined.
 
 There are two cutting modes:
-- **Precise** (default): cuts exactly at your marks. The video is re-encoded with H.264/AAC at high quality (CRF 18).
-- **Fast**: copies the video without re-encoding, so there's no quality loss and it takes seconds. The cut can only land on a keyframe, though, so it may move by a second or two.
+- **Precise** (default): cuts exactly at your marks. The video is re-encoded to H.264/AAC at high quality and saved as MP4 or MKV. Encoding uses the graphics card when available, in this order: Vulkan (NVIDIA, AMD, Intel), NVIDIA NVENC, AMD AMF, Media Foundation, and finally the CPU (x264). Large videos (from about 1080p) are also decoded on the graphics card. Decoding, colour conversion and encoding run in parallel.
+- **Fast**: copies the video without re-encoding, so there's no quality loss and it takes seconds. The cut can only land on a keyframe, though, so it may move by a second or more.
+
+**HDR videos** (HDR10/PQ or HLG, such as 4K films) are tone-mapped for the preview. In Precise mode they're saved as standard (SDR) video so that they look right everywhere. Fast mode keeps the original HDR picture unchanged.
 
 Your original file is never changed.
 
-Keyboard: Space plays or pauses. ←/→ moves 1 s, and Shift+←/→ moves 10 s. `,` and `.` move one frame. I sets START, O sets END.
+Keyboard: Space plays or pauses. ←/→ moves 1 s, and Shift+←/→ moves 10 s. `,` and `.` move one frame. Home and End jump to the start and end.
 
-## Updates
-When the app starts, it checks this repository's [latest release](../../releases/latest) in the background. If a newer version exists, a banner appears with a **Download** button. You can also check at any time with the **🔄 Updates** button.
-The check only reads public release information from the GitHub API and sends nothing about you or your videos.
-To turn off the automatic check, add `"check_updates": false` to `%APPDATA%\VideoClipper\settings.json`.
+## What the program writes: only your saved video
+Video Clipper is a single portable file. It **never** writes settings, logs, caches or temporary files, and it never unpacks anything at start-up.
+- FFmpeg is compiled into the exe; there is no separate ffmpeg.exe or DLL.
+- The window is drawn by the CPU, not through OpenGL or DirectX, so graphics drivers don't create shader caches.
+- The Open and Save dialogs are told not to add files to Windows "Recent items".
+- The update check only reads public release information from the GitHub API and stores nothing.
+
+Outside the program's control:
+- Windows remembers the window size of its standard Open/Save dialog for every program (registry `HKCU\…\ComDlg32\CIDSizeMRU`).
+- When Precise mode uses the graphics card through Vulkan or Direct3D, the graphics **driver** stores a small shader/pipeline cache in its own folder (for example `%LOCALAPPDATA%\NVIDIA\GLCache`, a few bytes). NVIDIA NVENC and the CPU encoder don't cause this.
 
 ## Translations
-All texts are stored in `lang/<language-code>.json`. English (`en.json`) is the base: any text missing from another language falls back to English.
+English and Czech are built in. To add or fix a language, put a file named `VideoClipper.<code>.json` next to the exe, for example `VideoClipper.de.json`. Start from a copy of [`lang/en.json`](lang/en.json), translate the values (keep the keys and the `{placeholders}`), and set `_language_name`. The program only reads this file. Any text missing from a translation is shown in English.
 
-- When the app starts for the first time, it uses the Windows display language if a translation for it exists. After that, you can switch languages at any time with the 🌐 box at the top right. Your choice is saved in `%APPDATA%\VideoClipper\settings.json`.
-- **To add or fix a translation without rebuilding:** create a `lang` folder next to `VideoClipper.exe` and copy [`lang/en.json`](lang/en.json) into it under a new name, for example `de.json`. Translate the values (keep the keys and the `{placeholders}`), set `_language_name` (for example `Deutsch`), and restart the app. Files in that folder override the built-in ones.
-- Pull requests with new languages are welcome.
+## Building from source
+You need:
+- Rust (MSVC toolchain)
+- Visual Studio 2022 Build Tools with C++, which include vcpkg
+- LLVM, which provides libclang for the FFmpeg bindings
 
-## Česky
-Jednoduchý nástroj na stříhání videa pro začátečníky. Stačí jeden soubor `VideoClipper.exe` ze stránky [Releases](../../releases), nic se neinstaluje. Otevřete video, označte ZAČÁTEK a KONEC a zvolte, jestli chcete označenou část uložit samostatně, nebo ji z videa vystřihnout. Jazyk přepnete v poli 🌐 vpravo nahoře.
-
-## Technologies (all open source)
-- Python 3 + Tkinter (PSF license)
-- [FFmpeg](https://ffmpeg.org), GPL build from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), bundled inside the exe
-- [PyInstaller](https://pyinstaller.org), for packaging
-
-## Building
+Build steps:
 ```powershell
-.\build.ps1
+# 1. static FFmpeg 9.1 + x264 (takes ~15 min the first time)
+& "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\vcpkg\vcpkg.exe" install --triplet x64-windows-static
+# 2. the exe
+cargo build --release      # -> target\release\VideoClipper.exe
 ```
-The script installs PyInstaller, downloads FFmpeg, and creates `dist\VideoClipper.exe`.
-
-You can also run it from source with `python video_clipper.py`, as long as `ffmpeg.exe` is next to the script or on your PATH.
 
 ## License
-The Video Clipper source code is licensed under the MIT License (see [LICENSE](LICENSE)).
-The released exe bundles FFmpeg, which is licensed under the GPL. The FFmpeg source code is available at https://ffmpeg.org and https://github.com/BtbN/FFmpeg-Builds.
+GPL-3.0-or-later (see [LICENSE](LICENSE)), because the exe contains FFmpeg and x264, which are GPL.
+
+Built with:
+- [FFmpeg](https://ffmpeg.org) and [x264](https://www.videolan.org/developers/x264.html)
+- [egui](https://github.com/emilk/egui) with [egui_software_backend](https://github.com/DGriffin91/egui_software_backend)
+- [ffmpeg-next](https://github.com/zmwangx/rust-ffmpeg)

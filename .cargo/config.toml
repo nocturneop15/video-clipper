@@ -1,0 +1,8 @@
+# Static C runtime: the exe must run on any Windows PC without extra DLLs.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[env]
+# Static FFmpeg built by vcpkg (see vcpkg.json): `vcpkg install --triplet x64-windows-static`
+FFMPEG_DIR = { value = "vcpkg_installed/x64-windows-static", relative = true }
+LIBCLANG_PATH = "C:\\Program Files\\LLVM\\bin"
