@@ -41,8 +41,9 @@
   "status_open_failed": "Soubor se nepodařilo otevřít.",
   "status_loaded": "Přejděte na místo, kde má část začínat, a stiskněte „Nastavit ZAČÁTEK zde“. Pak přejděte na její konec a stiskněte „Nastavit KONEC zde“.",
   "status_bad_time": "Zadejte čas ve tvaru 1:23 nebo 00:01:23.500",
-  "status_no_picture": "Tento soubor neobsahuje obraz, který by šel přehrát.",
-  "status_playing": "Přehrávání (náhled je bez zvuku). Pozastavíte mezerníkem nebo kliknutím na obraz.",
+  "status_nothing_to_play": "Není co přehrát: soubor nemá obraz a není zvolena žádná zvuková stopa.",
+  "status_playing": "Přehrávání. Pozastavíte mezerníkem nebo kliknutím na obraz.",
+  "status_playing_silent": "Přehrávání bez zvuku (není zvolena zvuková stopa). Pozastavíte mezerníkem nebo kliknutím na obraz.",
   "status_paused": "Pozastaveno.",
   "status_play_finished": "Přehrávání skončilo.",
   "status_working": "Pracuji… čekejte prosím.",
@@ -55,6 +56,11 @@
   "info_sound": "se zvukem",
   "info_nosound": "bez zvuku",
   "audio_only": "(pouze zvuk – není co zobrazit)",
+  "audio_label": "🔊 Zvuk:",
+  "audio_label_multi": "🔊 Zvuková stopa:",
+  "audio_track": "Stopa {n}",
+  "audio_none": "🔇 Bez zvuku",
+  "audio_tip": "Zvuk, který slyšíte při přehrávání a který se uloží s videem.\nZvolte „Bez zvuku“, pokud chcete video uložit bez zvuku.",
 
   "ft_video": "Video soubory",
   "ft_all": "Všechny soubory",
@@ -95,6 +101,6 @@
   "upd_failed": "Aktualizace se nepodařilo zkontrolovat. Jste připojeni k internetu?\n\n{error}",
 
   "help_title": "{app} – Nápověda",
-  "help_text": "JAK NA TO\n1. Otevřete video (tlačítkem, přetažením do okna nebo na ikonu programu).\n2. Najděte místo, kde má část začínat (klikněte na časovou osu, použijte tlačítka nebo šipky) a stiskněte „Nastavit ZAČÁTEK zde“.\n3. Najděte místo, kde má končit, a stiskněte „Nastavit KONEC zde“.\n   Zelenou značku ZAČÁTEK a oranžovou KONEC můžete také táhnout po časové ose\n   nebo do políček napsat čas, např. 1:23.\n4. Tlačítkem „Přehrát označenou část“ si výběr zkontrolujete.\n5. Zvolte „Uložit POUZE označenou část“ nebo „Vystřihnout označenou část“.\n\nKLÁVESNICE\nMezerník – přehrát / pozastavit\nŠipka vlevo / vpravo – o 1 sekundu zpět / vpřed\nShift + šipka vlevo / vpravo – o 10 sekund\n, (čárka) / . (tečka) – o jeden snímek\nI – nastavit ZAČÁTEK,  O – nastavit KONEC\nCtrl+O – otevřít video,  Ctrl+S – uložit označenou část\nHome / End – na začátek / na konec\n\nZPŮSOBY STŘIHU\nPřesný: stříhá přesně podle značek; video se překóduje (chvíli to trvá).\nRychlý: kopíruje bez překódování (bez ztráty kvality, během sekund), ale střih může nastat jen na „klíčových snímcích“, takže může být o něco dříve, než jste označili.\n\nJAZYK\nJazyk zvolíte v poli 🌐 nahoře. Nový překlad přidáte tak, že vedle programu uložíte soubor VideoClipper.<kód>.json (např. VideoClipper.de.json – přeložená kopie en.json ze stránky projektu) a program restartujete. Program ho pouze čte.\n\nProgram nezapisuje nic kromě videí, která uložíte – žádná nastavení ani dočasné soubory.",
+  "help_text": "JAK NA TO\n1. Otevřete video (tlačítkem, přetažením do okna nebo na ikonu programu).\n2. Najděte místo, kde má část začínat (klikněte na časovou osu, použijte tlačítka nebo šipky) a stiskněte „Nastavit ZAČÁTEK zde“.\n3. Najděte místo, kde má končit, a stiskněte „Nastavit KONEC zde“.\n   Zelenou značku ZAČÁTEK a oranžovou KONEC můžete také táhnout po časové ose\n   nebo do políček napsat čas, např. 1:23.\n4. Tlačítkem „Přehrát označenou část“ si výběr zkontrolujete.\n5. Zvolte „Uložit POUZE označenou část“ nebo „Vystřihnout označenou část“.\n\nZVUK\nVideo se přehrává i ukládá se zvukem. Pokud má soubor více zvukových stop (například několik jazyků nebo komentář), vyberte jednu v poli 🔊 nahoře. Zvolená stopa je ta, kterou slyšíte, a ta se také uloží. Volbou „Bez zvuku“ uložíte video bez zvuku.\n\nKLÁVESNICE\nMezerník – přehrát / pozastavit\nŠipka vlevo / vpravo – o 1 sekundu zpět / vpřed\nShift + šipka vlevo / vpravo – o 10 sekund\n, (čárka) / . (tečka) – o jeden snímek\nI – nastavit ZAČÁTEK,  O – nastavit KONEC\nCtrl+O – otevřít video,  Ctrl+S – uložit označenou část\nHome / End – na začátek / na konec\n\nZPŮSOBY STŘIHU\nPřesný: stříhá přesně podle značek; video se překóduje (chvíli to trvá).\nRychlý: kopíruje bez překódování (bez ztráty kvality, během sekund), ale střih může nastat jen na „klíčových snímcích“, takže může být o něco dříve, než jste označili.\n\nJAZYK\nJazyk zvolíte v poli 🌐 nahoře. Nový překlad přidáte tak, že vedle programu uložíte soubor VideoClipper.<kód>.json (např. VideoClipper.de.json – přeložená kopie en.json ze stránky projektu) a program restartujete. Program ho pouze čte.\n\nProgram nezapisuje nic kromě videí, která uložíte – žádná nastavení ani dočasné soubory.",
   "help_footer": "{app} {version} – svobodný software s otevřeným kódem. Používá FFmpeg (ffmpeg.org, GPL)."
 }

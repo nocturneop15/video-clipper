@@ -41,8 +41,9 @@
   "status_open_failed": "Could not open the file.",
   "status_loaded": "Move to where your part begins and press “Set START here”, then move to where it ends and press “Set END here”.",
   "status_bad_time": "Please type a time like 1:23 or 00:01:23.500",
-  "status_no_picture": "This file has no picture to play.",
-  "status_playing": "Playing (preview has no sound). Press Space or click the picture to pause.",
+  "status_nothing_to_play": "Nothing to play: this file has no picture and no sound track is chosen.",
+  "status_playing": "Playing. Press Space or click the picture to pause.",
+  "status_playing_silent": "Playing without sound (no sound track chosen). Press Space or click the picture to pause.",
   "status_paused": "Paused.",
   "status_play_finished": "Playback finished.",
   "status_working": "Working… please wait.",
@@ -55,6 +56,11 @@
   "info_sound": "with sound",
   "info_nosound": "no sound",
   "audio_only": "(audio only – no picture to show)",
+  "audio_label": "🔊 Sound:",
+  "audio_label_multi": "🔊 Sound track:",
+  "audio_track": "Track {n}",
+  "audio_none": "🔇 No sound",
+  "audio_tip": "The sound you hear when playing, and the sound that is saved with the video.\nChoose “No sound” to save the video silent.",
 
   "ft_video": "Video files",
   "ft_all": "All files",
@@ -95,6 +101,6 @@
   "upd_failed": "Could not check for updates. Are you connected to the internet?\n\n{error}",
 
   "help_title": "{app} – Help",
-  "help_text": "HOW TO USE\n1. Open a video (button, drag & drop, or drop it on the program icon).\n2. Find where your part begins (click the timeline, use the buttons or arrow keys) and press “Set START here”.\n3. Find where it ends and press “Set END here”.\n   You can also drag the green START and orange END markers on the timeline,\n   or type times like 1:23 into the boxes.\n4. Press “Watch marked part” to check it.\n5. Choose “Save ONLY the marked part” or “Cut OUT the marked part”.\n\nKEYBOARD\nSpace – play / pause\nLeft / Right arrow – 1 second back / forward\nShift + Left / Right arrow – 10 seconds\n, (comma) / . (period) – one frame\nI – set START,  O – set END\nCtrl+O – open video,  Ctrl+S – save the marked part\nHome / End – go to beginning / end\n\nCUTTING MODES\nPrecise: cuts exactly at your marks; the video is re-encoded (takes a while).\nFast: copies without re-encoding (no quality loss, seconds), but the cut can only happen at 'key frames', so it may be a little earlier than marked.\n\nLANGUAGE\nChoose the language in the 🌐 box at the top. To add a translation, put a file named VideoClipper.<code>.json (e.g. VideoClipper.de.json, a translated copy of en.json from the project page) next to the program and restart. The program only reads it.\n\nThe program writes nothing except the videos you save – no settings, no temporary files.",
+  "help_text": "HOW TO USE\n1. Open a video (button, drag & drop, or drop it on the program icon).\n2. Find where your part begins (click the timeline, use the buttons or arrow keys) and press “Set START here”.\n3. Find where it ends and press “Set END here”.\n   You can also drag the green START and orange END markers on the timeline,\n   or type times like 1:23 into the boxes.\n4. Press “Watch marked part” to check it.\n5. Choose “Save ONLY the marked part” or “Cut OUT the marked part”.\n\nSOUND\nThe video is played and saved with its sound. If the file has more sound tracks (for example several languages or a commentary), choose one in the 🔊 box at the top. The chosen track is the one you hear and the one that is saved. Choose “No sound” to save the video silent.\n\nKEYBOARD\nSpace – play / pause\nLeft / Right arrow – 1 second back / forward\nShift + Left / Right arrow – 10 seconds\n, (comma) / . (period) – one frame\nI – set START,  O – set END\nCtrl+O – open video,  Ctrl+S – save the marked part\nHome / End – go to beginning / end\n\nCUTTING MODES\nPrecise: cuts exactly at your marks; the video is re-encoded (takes a while).\nFast: copies without re-encoding (no quality loss, seconds), but the cut can only happen at 'key frames', so it may be a little earlier than marked.\n\nLANGUAGE\nChoose the language in the 🌐 box at the top. To add a translation, put a file named VideoClipper.<code>.json (e.g. VideoClipper.de.json, a translated copy of en.json from the project page) next to the program and restart. The program only reads it.\n\nThe program writes nothing except the videos you save – no settings, no temporary files.",
   "help_footer": "{app} {version} – free & open-source. Uses FFmpeg (ffmpeg.org, GPL)."
 }

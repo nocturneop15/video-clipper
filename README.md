@@ -8,7 +8,7 @@ The interface is in 🇬🇧 English and 🇨🇿 Czech. It starts in your Windo
 1. Open a video. You can click **Open video…** (or press Ctrl+O), drag the file onto the window, or drop it onto the exe icon.
 2. Find where your part begins and press **Set START here** (or the I key). Find where it ends and press **Set END here** (or the O key).
    You can also drag the green and orange markers on the timeline, or type times like `1:23` into the boxes.
-3. Press **Watch marked part** to check it. The preview plays without sound.
+3. Press **Watch marked part** to check it. The preview plays with sound.
 4. Choose one of these:
    - **Save ONLY the marked part** (Ctrl+S): the part you marked becomes a new file.
    - **Cut OUT the marked part, save the rest**: the part you marked is removed, and the pieces before and after it are joined.
@@ -16,6 +16,8 @@ The interface is in 🇬🇧 English and 🇨🇿 Czech. It starts in your Windo
 There are two cutting modes:
 - **Precise** (default): cuts exactly at your marks. The video is re-encoded to H.264/AAC at high quality and saved as MP4 or MKV. Encoding uses the graphics card when available, in this order: Vulkan (NVIDIA, AMD, Intel), NVIDIA NVENC, AMD AMF, Media Foundation, and finally the CPU (x264). Large videos (from about 1080p) are also decoded on the graphics card. Decoding, colour conversion and encoding run in parallel.
 - **Fast**: copies the video without re-encoding, so there's no quality loss and it takes seconds. The cut can only land on a keyframe, though, so it may move by a second or more.
+
+**Sound** is kept together with the picture in both modes. If the file has more than one sound track (for example several languages or a director's commentary), pick one in the 🔊 box at the top. Each track is listed with its language, format and name. The track you choose is the one you hear in the preview and the one that is saved. Choose **No sound** to save the video silent. In Precise mode the sound is saved as stereo AAC; Fast mode copies the chosen track unchanged.
 
 **HDR videos** (HDR10/PQ or HLG, such as 4K films) are tone-mapped for the preview. In Precise mode they're saved as standard (SDR) video so that they look right everywhere. Fast mode keeps the original HDR picture unchanged.
 
@@ -58,3 +60,4 @@ Built with:
 - [FFmpeg](https://ffmpeg.org) and [x264](https://www.videolan.org/developers/x264.html)
 - [egui](https://github.com/emilk/egui) with [egui_software_backend](https://github.com/DGriffin91/egui_software_backend)
 - [ffmpeg-next](https://github.com/zmwangx/rust-ffmpeg)
+- [cpal](https://github.com/RustAudio/cpal) for sound output

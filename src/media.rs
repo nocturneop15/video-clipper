@@ -29,10 +29,19 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
+/// FFmpeg readers that turn text files (.nfo, .diz, .ans, .txt, ...) into a scrolling
+/// "video" of the text. Such files are not videos.
+const TEXT_FORMATS: [&str; 5] = ["tty", "bin", "xbin", "adf", "idf"];
+
+fn is_text_art(id: codec::Id) -> bool {
+    matches!(id, codec::Id::ANSI | codec::Id::BINTEXT | codec::Id::XBIN | codec::Id::IDF)
+}
+
 fn best_video(ictx: &format::context::Input) -> Option<usize> {
     let ok = |s: &format::stream::Stream| {
         s.parameters().medium() == media::Type::Video
             && !s.disposition().contains(format::stream::Disposition::ATTACHED_PIC)
+            && !is_text_art(s.parameters().id())
     };
     if let Some(s) = ictx.streams().best(media::Type::Video) {
         if ok(&s) {
@@ -44,6 +53,54 @@ fn best_video(ictx: &format::context::Input) -> Option<usize> {
 
 fn best_audio(ictx: &format::context::Input) -> Option<usize> {
     ictx.streams().best(media::Type::Audio).map(|s| s.index())
+}
+
+/// The audio stream the user picked, if it really is an audio stream of this file.
+fn chosen_audio(ictx: &format::context::Input, idx: Option<usize>) -> Option<usize> {
+    let i = idx?;
+    let st = ictx.stream(i)?;
+    (st.parameters().medium() == media::Type::Audio).then_some(i)
+}
+
+/// Language and name of a track, carried over to the saved file.
+fn track_metadata(st: &format::stream::Stream) -> Dictionary<'static> {
+    let mut d = Dictionary::new();
+    for key in ["language", "title"] {
+        if let Some(v) = st.metadata().get(key) {
+            d.set(key, v);
+        }
+    }
+    d
+}
+
+fn channels_of(st: &format::stream::Stream) -> u32 {
+    unsafe { (*st.parameters().as_ptr()).ch_layout.nb_channels.max(0) as u32 }
+}
+
+/// Human description of an audio stream, e.g. "eng · AAC 5.1 · Director's commentary".
+fn describe_audio(st: &format::stream::Stream) -> String {
+    let meta = st.metadata();
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(lang) = meta.get("language").filter(|l| !l.is_empty() && *l != "und") {
+        parts.push(lang.to_string());
+    }
+    let codec = st.parameters().id().name().to_uppercase();
+    let ch = match channels_of(st) {
+        0 => String::new(),
+        1 => "mono".into(),
+        2 => "stereo".into(),
+        6 => "5.1".into(),
+        8 => "7.1".into(),
+        n => format!("{n} ch"),
+    };
+    parts.push(format!("{codec} {ch}").trim().to_string());
+    if let Some(title) = meta.get("title").or_else(|| meta.get("handler_name")).filter(|t| {
+        let t = t.trim();
+        !t.is_empty() && !t.eq_ignore_ascii_case("SoundHandler") && !t.eq_ignore_ascii_case("Sound Media Handler")
+    }) {
+        parts.push(title.trim().to_string());
+    }
+    parts.join(" · ")
 }
 
 fn stream_fps(st: &format::stream::Stream) -> (f64, Rational) {
@@ -83,10 +140,25 @@ pub struct MediaInfo {
     pub fps: f64,
     pub has_video: bool,
     pub has_audio: bool,
+    /// All audio tracks of the file, in file order.
+    pub audio_tracks: Vec<AudioTrack>,
+    /// Stream index of the track FFmpeg considers the main one.
+    pub default_audio: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AudioTrack {
+    /// stream index in the file
+    pub index: usize,
+    /// e.g. "eng · AAC 5.1 · Commentary"
+    pub label: String,
 }
 
 pub fn probe(path: &Path) -> Result<MediaInfo, String> {
     let ictx = format::input(&path).map_err(err)?;
+    if TEXT_FORMATS.contains(&ictx.format().name()) {
+        return Err("this is a text file, not a video".into());
+    }
     let mut duration = if ictx.duration() > 0 { ictx.duration() as f64 / 1_000_000.0 } else { 0.0 };
     let vi = best_video(&ictx);
     let ai = best_audio(&ictx);
@@ -110,7 +182,22 @@ pub fn probe(path: &Path) -> Result<MediaInfo, String> {
     if duration <= 0.0 {
         return Err("unknown duration".into());
     }
-    Ok(MediaInfo { path: path.to_path_buf(), duration, width, height, fps, has_video: vi.is_some(), has_audio: ai.is_some() })
+    let audio_tracks: Vec<AudioTrack> = ictx
+        .streams()
+        .filter(|s| s.parameters().medium() == media::Type::Audio)
+        .map(|s| AudioTrack { index: s.index(), label: describe_audio(&s) })
+        .collect();
+    Ok(MediaInfo {
+        path: path.to_path_buf(),
+        duration,
+        width,
+        height,
+        fps,
+        has_video: vi.is_some(),
+        has_audio: ai.is_some(),
+        audio_tracks,
+        default_audio: ai,
+    })
 }
 
 // --------------------------------------------------------------------------
@@ -241,6 +328,106 @@ impl VideoReader {
     }
 }
 
+/// Decodes one audio track for the preview, converted to interleaved f32 samples
+/// at the sound card's rate and channel count.
+pub struct AudioReader {
+    ictx: format::context::Input,
+    idx: usize,
+    dec: decoder::Audio,
+    tb: f64,
+    rate: u32,
+    channels: u16,
+    eof_sent: bool,
+    resampler: Option<(resampling::Context, (Sample, u64, u32))>,
+}
+
+impl AudioReader {
+    pub fn open(path: &Path, idx: usize, rate: u32, channels: u16) -> Result<Self, String> {
+        let ictx = format::input(&path).map_err(err)?;
+        let idx = chosen_audio(&ictx, Some(idx)).ok_or("no such audio track")?;
+        let (dec, tb) = {
+            let st = ictx.stream(idx).unwrap();
+            let ctx = codec::context::Context::from_parameters(st.parameters()).map_err(err)?;
+            (ctx.decoder().audio().map_err(err)?, q2f(st.time_base()))
+        };
+        Ok(AudioReader { ictx, idx, dec, tb, rate, channels: channels.max(1), eof_sent: false, resampler: None })
+    }
+
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    pub fn channels(&self) -> u16 {
+        self.channels
+    }
+
+    pub fn seek(&mut self, t: f64) {
+        let ts = (t.max(0.0) * 1_000_000.0) as i64;
+        let _ = self.ictx.seek(ts, ..ts);
+        self.dec.flush();
+        self.eof_sent = false;
+        self.resampler = None; // drop samples buffered from before the seek
+    }
+
+    /// Next decoded block: its start time in seconds and interleaved samples.
+    pub fn next_samples(&mut self) -> Option<(f64, Vec<f32>)> {
+        let mut f = frame::Audio::empty();
+        let mut errors = 0;
+        loop {
+            if self.dec.receive_frame(&mut f).is_ok() {
+                let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb;
+                match self.convert(&f) {
+                    Some(s) if !s.is_empty() => return Some((t, s)),
+                    _ => continue,
+                }
+            }
+            if self.eof_sent {
+                return None;
+            }
+            let mut p = Packet::empty();
+            match p.read(&mut self.ictx) {
+                Ok(()) => {
+                    errors = 0;
+                    if p.stream() == self.idx {
+                        let _ = self.dec.send_packet(&p);
+                    }
+                }
+                Err(ff::Error::Eof) => {
+                    let _ = self.dec.send_eof();
+                    self.eof_sent = true;
+                }
+                Err(_) => {
+                    errors += 1;
+                    if errors > 1000 {
+                        let _ = self.dec.send_eof();
+                        self.eof_sent = true;
+                    }
+                }
+            }
+        }
+    }
+
+    fn convert(&mut self, f: &frame::Audio) -> Option<Vec<f32>> {
+        let mut layout = f.channel_layout();
+        if layout.is_empty() || layout.channels() == 0 {
+            layout = ChannelLayout::default(f.channels().max(1) as i32);
+        }
+        let key = (f.format(), layout.bits(), f.rate());
+        if self.resampler.as_ref().map(|r| r.1) != Some(key) {
+            let out_layout = ChannelLayout::default(self.channels as i32);
+            let ctx = resampling::Context::get(f.format(), layout, f.rate(), Sample::F32(SampleType::Packed), out_layout, self.rate).ok()?;
+            self.resampler = Some((ctx, key));
+        }
+        let mut src = f.clone();
+        src.set_channel_layout(layout);
+        let mut out = frame::Audio::empty();
+        self.resampler.as_mut().unwrap().0.run(&src, &mut out).ok()?;
+        let n = out.samples() * self.channels as usize;
+        let bytes = &out.data(0)[..n * 4];
+        Some(bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+    }
+}
+
 // --------------------------------------------------------------------------
 //  Export
 // --------------------------------------------------------------------------
@@ -257,6 +444,8 @@ pub struct ExportJob {
     pub segments: Vec<(f64, Option<f64>)>,
     pub mode: CutMode,
     pub duration: f64,
+    /// Stream index of the audio track to keep; None = no sound in the result.
+    pub audio: Option<usize>,
 }
 
 /// Returns which video encoder was used (e.g. "GPU – Vulkan"), empty for Fast mode.
@@ -289,7 +478,10 @@ fn export_copy(job: &ExportJob, progress: &dyn Fn(f32), cancel: &AtomicBool) -> 
     let mut ictx = format::input(&job.src).map_err(err)?;
     let mut octx = format::output(&job.out).map_err(err)?;
     let vi = best_video(&ictx);
-    let ai = best_audio(&ictx);
+    let ai = chosen_audio(&ictx, job.audio);
+    if vi.is_none() && ai.is_none() {
+        return Err("nothing to save: the file has no picture and no sound was chosen".into());
+    }
     let n = ictx.nb_streams() as usize;
     let mut map: Vec<Option<usize>> = vec![None; n];
     let mut in_tb = vec![Rational(1, 1); n];
@@ -298,6 +490,7 @@ fn export_copy(job: &ExportJob, progress: &dyn Fn(f32), cancel: &AtomicBool) -> 
         let ist = ictx.stream(idx).unwrap();
         let mut ost = octx.add_stream(encoder::find(codec::Id::None)).map_err(err)?;
         ost.set_parameters(ist.parameters());
+        ost.set_metadata(track_metadata(&ist));
         unsafe {
             (*ost.parameters().as_mut_ptr()).codec_tag = 0;
         }
@@ -376,6 +569,13 @@ fn export_copy(job: &ExportJob, progress: &dyn Fn(f32), cancel: &AtomicBool) -> 
             p.set_pts(p.pts().map(|x| x + shift));
             p.set_dts(p.dts().map(|x| x + shift));
             p.rescale_ts(in_tb[si], out_tb[oi]);
+            // some demuxers (e.g. MKV right after a seek) give no decode time; the muxer's own
+            // guess can go backwards at a join, so give one that keeps the order
+            if p.dts().is_none() {
+                if let Some(pt) = p.pts() {
+                    p.set_dts(Some(last_dts[oi].map_or(pt, |ld| (ld + 1).min(pt))));
+                }
+            }
             if let (Some(d), Some(ld)) = (p.dts(), last_dts[oi]) {
                 if d <= ld {
                     p.set_dts(Some(ld + 1));
@@ -709,7 +909,10 @@ fn export_reencode(job: &ExportJob, progress: &dyn Fn(f32), cancel: &AtomicBool)
     let mut octx = format::output(&job.out).map_err(err)?;
     let global = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
     let vi = best_video(&ictx);
-    let ai = best_audio(&ictx);
+    let ai = chosen_audio(&ictx, job.audio);
+    if vi.is_none() && ai.is_none() {
+        return Err("nothing to save: the file has no picture and no sound was chosen".into());
+    }
 
     let mut v: Option<VEnc> = None;
     let mut encoder_used = String::new();
@@ -755,6 +958,7 @@ fn export_reencode(job: &ExportJob, progress: &dyn Fn(f32), cancel: &AtomicBool)
         let ost_idx = ost.index();
         ost.set_parameters(&enc);
         ost.set_time_base(enc_tb);
+        ost.set_metadata(track_metadata(&ist));
         let conv = Converter { sw_fmt, w: enc.width(), h: enc.height(), hw: hw.map(std::sync::Arc::new), scaler: None, to_yuv: None };
         v = Some(VEnc {
             idx: i,
@@ -790,6 +994,7 @@ fn export_reencode(job: &ExportJob, progress: &dyn Fn(f32), cancel: &AtomicBool)
         let frame_size = (enc.frame_size() as usize).max(1);
         ost.set_parameters(&enc);
         ost.set_time_base(Rational(1, rate as i32));
+        ost.set_metadata(track_metadata(&ist));
         a = Some(AEnc { idx: i, dec, enc, in_tb: q2f(ist.time_base()), rate, ost: ost_idx, frame_size, resampler: None, fifo: [Vec::new(), Vec::new()], written: 0 });
     }
 
@@ -1151,7 +1356,7 @@ mod tests {
         // precise export of 5 s, then look at a frame of the result
         let info = probe(Path::new(&src)).unwrap();
         let out = PathBuf::from(&out_dir).join("hdr_precise.mp4");
-        let job = ExportJob { src: PathBuf::from(&src), out: out.clone(), segments: vec![(at, Some(at + 5.0))], mode: CutMode::Precise, duration: info.duration };
+        let job = ExportJob { src: PathBuf::from(&src), out: out.clone(), segments: vec![(at, Some(at + 5.0))], mode: CutMode::Precise, duration: info.duration, audio: info.default_audio };
         let t = std::time::Instant::now();
         export(&job, &|_| {}, &AtomicBool::new(false)).unwrap();
         println!("precise 5 s of 4K HDR exported in {:.1} s", t.elapsed().as_secs_f64());
@@ -1223,7 +1428,7 @@ mod tests {
         let Ok(out_dir) = std::env::var("VC_TEST_OUT") else { return };
         let info = probe(Path::new(&src)).unwrap();
         let out = PathBuf::from(&out_dir).join("profile.mp4");
-        let job = ExportJob { src: PathBuf::from(&src), out, segments: vec![(600.0, Some(604.0))], mode: CutMode::Precise, duration: info.duration };
+        let job = ExportJob { src: PathBuf::from(&src), out, segments: vec![(600.0, Some(604.0))], mode: CutMode::Precise, duration: info.duration, audio: info.default_audio };
         let t = std::time::Instant::now();
         export(&job, &|_| {}, &AtomicBool::new(false)).unwrap();
         let fps = info.fps;
@@ -1264,6 +1469,178 @@ mod tests {
         std::fs::write(path, b).unwrap();
     }
 
+    /// Writes a test video: moving grey picture + two sound tracks with different tones
+    /// (track 1: 440 Hz stereo "eng"/"Main", track 2: 1000 Hz mono "cze"/"Commentary").
+    fn make_multi_audio(path: &Path, secs: f64) {
+        let mut octx = format::output(&path).unwrap();
+        let global = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
+        let vcodec = encoder::find_by_name("libx264").unwrap();
+        let mut ve = codec::context::Context::new_with_codec(vcodec).encoder().video().unwrap();
+        ve.set_width(320);
+        ve.set_height(240);
+        ve.set_format(Pixel::YUV420P);
+        ve.set_time_base(Rational(1, 25));
+        ve.set_frame_rate(Some(Rational(25, 1)));
+        ve.set_gop(25);
+        if global {
+            ve.set_flags(codec::Flags::GLOBAL_HEADER);
+        }
+        let mut ve = ve.open_with(Dictionary::new()).unwrap();
+        let mut vs = octx.add_stream(vcodec).unwrap();
+        vs.set_parameters(&ve);
+        vs.set_time_base(Rational(1, 25));
+
+        let acodec = encoder::find(codec::Id::AAC).unwrap();
+        let specs = [(440.0f32, ChannelLayout::STEREO, "eng", "Main"), (1000.0, ChannelLayout::MONO, "cze", "Commentary")];
+        let mut aencs = Vec::new();
+        for (freq, layout, lang, title) in specs {
+            let mut ae = codec::context::Context::new_with_codec(acodec).encoder().audio().unwrap();
+            ae.set_rate(48000);
+            ae.set_channel_layout(layout);
+            ae.set_format(Sample::F32(SampleType::Planar));
+            ae.set_bit_rate(128_000);
+            ae.set_time_base(Rational(1, 48000));
+            if global {
+                ae.set_flags(codec::Flags::GLOBAL_HEADER);
+            }
+            let ae = ae.open().unwrap();
+            let mut st = octx.add_stream(acodec).unwrap();
+            st.set_parameters(&ae);
+            st.set_time_base(Rational(1, 48000));
+            let mut md = Dictionary::new();
+            md.set("language", lang);
+            md.set("title", title);
+            st.set_metadata(md);
+            aencs.push((ae, st.index(), freq, layout, 0i64));
+        }
+        octx.write_header().unwrap();
+        let ost_tb: Vec<Rational> = (0..octx.nb_streams() as usize).map(|i| octx.stream(i).unwrap().time_base()).collect();
+        let frames = (secs * 25.0) as i64;
+        for i in 0..frames {
+            let mut f = frame::Video::new(Pixel::YUV420P, 320, 240);
+            f.data_mut(0).fill(((i * 7) % 200 + 20) as u8);
+            f.data_mut(1).fill(128);
+            f.data_mut(2).fill(128);
+            f.set_pts(Some(i));
+            ve.send_frame(&f).unwrap();
+            write_encoded(&mut ve, Rational(1, 25), 0, ost_tb[0], &mut octx).unwrap();
+            for (ae, ost, freq, layout, written) in aencs.iter_mut() {
+                let n = ae.frame_size() as usize;
+                while *written < (i + 1) * 1920 {
+                    let mut fr = frame::Audio::new(Sample::F32(SampleType::Planar), n, *layout);
+                    fr.set_rate(48000);
+                    for ch in 0..layout.channels() as usize {
+                        let p: &mut [f32] = fr.plane_mut(ch);
+                        for (k, s) in p.iter_mut().enumerate() {
+                            let t = (*written + k as i64) as f32 / 48000.0;
+                            *s = 0.5 * (2.0 * std::f32::consts::PI * *freq * t).sin();
+                        }
+                    }
+                    fr.set_pts(Some(*written));
+                    *written += n as i64;
+                    ae.send_frame(&fr).unwrap();
+                    write_encoded(ae, Rational(1, 48000), *ost, ost_tb[*ost], &mut octx).unwrap();
+                }
+            }
+        }
+        ve.send_eof().unwrap();
+        write_encoded(&mut ve, Rational(1, 25), 0, ost_tb[0], &mut octx).unwrap();
+        for (ae, ost, ..) in aencs.iter_mut() {
+            ae.send_eof().unwrap();
+            write_encoded(ae, Rational(1, 48000), *ost, ost_tb[*ost], &mut octx).unwrap();
+        }
+        octx.write_trailer().unwrap();
+    }
+
+    /// Main tone frequency of an audio track between 0.5 s and `secs` - 0.5 s (zero crossings).
+    fn tone_of(path: &Path, idx: usize, secs: f64) -> f64 {
+        let mut r = AudioReader::open(path, idx, 48000, 1).unwrap();
+        let (a, b) = (0.5, secs - 0.5);
+        let mut prev = 0.0f32;
+        let mut crossings = 0;
+        while let Some((t, s)) = r.next_samples() {
+            for (k, &x) in s.iter().enumerate() {
+                let tk = t + k as f64 / 48000.0;
+                if tk >= a && tk < b && (prev < 0.0) != (x < 0.0) {
+                    crossings += 1;
+                }
+                prev = x;
+            }
+        }
+        crossings as f64 / 2.0 / (b - a)
+    }
+
+    #[test]
+    fn text_files_are_not_videos() {
+        init();
+        let dir = std::env::temp_dir().join(format!("vc_text_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = "Release info\r\n".repeat(200);
+        for ext in ["nfo", "diz", "ans", "txt"] {
+            let f = dir.join(format!("readme.{ext}"));
+            std::fs::write(&f, &text).unwrap();
+            let r = probe(&f);
+            println!("{ext}: {:?}", r.as_ref().map(|i| i.duration));
+            assert!(r.is_err(), ".{ext} must not open as a video");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audio_tracks() {
+        let Ok(out_dir) = std::env::var("VC_TEST_OUT") else {
+            eprintln!("VC_TEST_OUT not set - skipped");
+            return;
+        };
+        init();
+        let dir = PathBuf::from(out_dir);
+        let src = dir.join("multi_audio.mkv");
+        make_multi_audio(&src, 12.0);
+        let info = probe(&src).unwrap();
+        println!("tracks: {:?}, default {:?}", info.audio_tracks, info.default_audio);
+        assert_eq!(info.audio_tracks.len(), 2);
+        assert_eq!(info.audio_tracks[0].label, "eng · AAC stereo · Main");
+        assert_eq!(info.audio_tracks[1].label, "cze · AAC mono · Commentary");
+        let (t1, t2) = (info.audio_tracks[0].index, info.audio_tracks[1].index);
+        // preview reader hears the right tone on each track
+        let f1 = tone_of(&src, t1, 12.0);
+        let f2 = tone_of(&src, t2, 12.0);
+        println!("source: track 1 {f1:.0} Hz, track 2 {f2:.0} Hz");
+        assert!((f1 - 440.0).abs() < 10.0 && (f2 - 1000.0).abs() < 20.0);
+
+        for (mode, ext) in [(CutMode::Precise, "mp4"), (CutMode::Fast, "mkv")] {
+            for (name, audio, want) in [("track1", Some(t1), Some(440.0)), ("track2", Some(t2), Some(1000.0)), ("silent", None, None)] {
+                let out = dir.join(format!("multi_{name}_{}.{ext}", if mode == CutMode::Fast { "fast" } else { "precise" }));
+                let job = ExportJob { src: src.clone(), out: out.clone(), segments: vec![(2.0, Some(6.0))], mode, duration: info.duration, audio };
+                export(&job, &|_| {}, &AtomicBool::new(false)).unwrap_or_else(|e| panic!("{name}: {e}"));
+                let o = probe(&out).unwrap();
+                assert!(o.has_video, "{name}: picture lost");
+                match want {
+                    Some(hz) => {
+                        assert_eq!(o.audio_tracks.len(), 1, "{name}: exactly the chosen track is saved");
+                        let lang = if hz < 500.0 { "eng" } else { "cze" };
+                        assert!(o.audio_tracks[0].label.starts_with(lang), "{name}: language tag kept");
+                        let f = tone_of(&out, o.audio_tracks[0].index, o.duration);
+                        println!("{name} ({}): {:.2} s, {} -> {f:.0} Hz", ext, o.duration, o.audio_tracks[0].label);
+                        assert!((f - hz).abs() < hz * 0.03, "{name}: got {f} Hz, expected {hz}");
+                    }
+                    None => {
+                        println!("{name} ({}): {:.2} s, no sound", ext, o.duration);
+                        assert!(o.audio_tracks.is_empty(), "{name}: should have no sound");
+                    }
+                }
+            }
+        }
+        // cutting out the middle keeps sound in sync length-wise
+        let out = dir.join("multi_track2_remove.mp4");
+        let job = ExportJob { src: src.clone(), out: out.clone(), segments: vec![(0.0, Some(2.0)), (10.0, None)], mode: CutMode::Precise, duration: info.duration, audio: Some(t2) };
+        export(&job, &|_| {}, &AtomicBool::new(false)).unwrap();
+        let o = probe(&out).unwrap();
+        println!("remove middle, track 2: {:.2} s", o.duration);
+        assert!((o.duration - 4.0).abs() < 0.15);
+        assert!((tone_of(&out, o.audio_tracks[0].index, o.duration) - 1000.0).abs() < 30.0);
+    }
+
     #[test]
     fn export_roundtrip() {
         let (Ok(src), Ok(out_dir)) = (std::env::var("VC_TEST_VIDEO"), std::env::var("VC_TEST_OUT")) else {
@@ -1290,7 +1667,7 @@ mod tests {
         ];
         for (name, mode, segments, ext, expect) in cases {
             let out = PathBuf::from(&out_dir).join(format!("rust_{name}.{ext}"));
-            let job = ExportJob { src: src.clone(), out: out.clone(), segments, mode, duration: info.duration };
+            let job = ExportJob { src: src.clone(), out: out.clone(), segments, mode, duration: info.duration, audio: info.default_audio };
             let t = std::time::Instant::now();
             export(&job, &|_| {}, &AtomicBool::new(false)).unwrap_or_else(|e| panic!("{name}: {e}"));
             let o = probe(&out).unwrap();
@@ -1305,7 +1682,7 @@ mod tests {
         }
         // cancel removes the partial output
         let out = PathBuf::from(&out_dir).join("rust_cancelled.mp4");
-        let job = ExportJob { src, out: out.clone(), segments: vec![(0.0, None)], mode: CutMode::Precise, duration: info.duration };
+        let job = ExportJob { src, out: out.clone(), segments: vec![(0.0, None)], mode: CutMode::Precise, duration: info.duration, audio: info.default_audio };
         let res = export(&job, &|_| {}, &AtomicBool::new(true));
         assert_eq!(res.unwrap_err(), CANCELLED);
         assert!(!out.exists());

@@ -88,6 +88,8 @@ struct App {
     tex: Option<TextureHandle>,
     tex_size: [usize; 2],
     playing: bool,
+    /// stream index of the chosen sound track (None = no sound)
+    audio: Option<usize>,
     vtx: Sender<Cmd>,
     vrx: Receiver<Evt>,
     mode: CutMode,
@@ -132,6 +134,7 @@ impl App {
             tex: None,
             tex_size: [0, 0],
             playing: false,
+            audio: None,
             vtx,
             vrx,
             mode: CutMode::Precise,
@@ -200,10 +203,9 @@ impl App {
                 self.sel_start = 0.0;
                 self.sel_end = info.duration;
                 self.tex = None;
-                if info.has_video {
-                    let _ = self.vtx.send(Cmd::Open(path.clone()));
-                    self.need_frame = true;
-                }
+                self.audio = info.default_audio;
+                let _ = self.vtx.send(Cmd::Open { path: path.clone(), video: info.has_video, audio: self.audio });
+                self.need_frame = info.has_video;
                 self.info = Some(info);
                 self.status = self.t("status_loaded");
             }
@@ -282,8 +284,8 @@ impl App {
         if self.busy() {
             return;
         }
-        if !info.has_video {
-            self.status = self.t("status_no_picture");
+        if !info.has_video && self.audio.is_none() {
+            self.status = self.t("status_nothing_to_play");
             return;
         }
         if until.is_none() && self.pos >= info.duration - 0.05 {
@@ -292,7 +294,20 @@ impl App {
         let [w, h] = self.preview_px;
         let _ = self.vtx.send(Cmd::Play { t: self.pos, until, w, h });
         self.playing = true;
-        self.status = self.t("status_playing");
+        self.status = self.t(if self.audio.is_some() { "status_playing" } else { "status_playing_silent" });
+    }
+
+    fn set_audio(&mut self, audio: Option<usize>) {
+        if audio == self.audio {
+            return;
+        }
+        let was_playing = self.playing;
+        self.stop_play();
+        self.audio = audio;
+        let _ = self.vtx.send(Cmd::SetAudio(audio));
+        if was_playing {
+            self.start_play(None);
+        }
     }
 
     fn play_selection(&mut self) {
@@ -371,6 +386,7 @@ impl App {
             segments,
             mode: self.mode,
             duration: d,
+            audio: self.audio,
         };
         let state = Arc::new(Mutex::new(JobState { frac: 0.0, result: None }));
         let cancel = Arc::new(AtomicBool::new(false));
@@ -468,6 +484,11 @@ impl App {
                     // The previous texture is freed when its handle is dropped.
                     self.tex = Some(ctx.load_texture("frame", ci, TextureOptions::LINEAR));
                     self.tex_size = [img.w, img.h];
+                }
+                Evt::Pos { t } => {
+                    if self.playing {
+                        self.pos = t.min(self.duration());
+                    }
                 }
                 Evt::Ended { t } => {
                     if self.playing {
@@ -573,6 +594,7 @@ impl App {
                     self.status = self.t("status_ready");
                 }
                 ui.label("🌐");
+                self.audio_picker(ui);
                 // file name (only when a video is open) uses the space that is left, shortened with "…"
                 if let Some(label) = label {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -608,6 +630,46 @@ impl App {
                     });
                 });
         }
+    }
+
+    /// Sound track choice (used for playing and for saving); only shown when the file has sound.
+    fn audio_picker(&mut self, ui: &mut egui::Ui) {
+        let Some(info) = &self.info else { return };
+        if info.audio_tracks.is_empty() {
+            return;
+        }
+        let multi = info.audio_tracks.len() > 1;
+        let name = |n: usize, label: &str| {
+            if multi {
+                format!("{}: {label}", self.tr.f("audio_track", &[("n", n.to_string())]))
+            } else {
+                label.to_string()
+            }
+        };
+        let mut items: Vec<(Option<usize>, String)> =
+            info.audio_tracks.iter().enumerate().map(|(n, a)| (Some(a.index), name(n + 1, &a.label))).collect();
+        // a file without picture always keeps its sound
+        if info.has_video {
+            items.push((None, self.t("audio_none")));
+        }
+        let cur = items.iter().find(|i| i.0 == self.audio).map(|i| i.1.clone()).unwrap_or_default();
+        let mut sel = self.audio;
+        ui.separator();
+        ui.add_enabled_ui(!self.busy(), |ui| {
+            egui::ComboBox::from_id_salt("audio")
+                .selected_text(cur)
+                .width(220.0)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    for (v, text) in &items {
+                        ui.selectable_value(&mut sel, *v, text);
+                    }
+                })
+                .response
+                .on_hover_text(self.t("audio_tip"));
+        });
+        ui.label(self.t(if multi { "audio_label_multi" } else { "audio_label" }));
+        self.set_audio(sel);
     }
 
     fn preview(&mut self, ui: &mut egui::Ui, height: f32) {
@@ -710,7 +772,10 @@ impl App {
         };
         if let Some(pp) = resp.interact_pointer_pos() {
             if resp.drag_started() || resp.clicked() {
-                self.drag = Some(if busy { DragKind::Head } else { hit(pp.x).unwrap_or(DragKind::Head) });
+                // decide by where the button went down: a drag is only recognised after the
+                // pointer has moved a few pixels, by then it may be off the marker already
+                let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pp);
+                self.drag = Some(if busy { DragKind::Head } else { hit(origin.x).unwrap_or(DragKind::Head) });
             }
             if resp.dragged() || resp.drag_started() || resp.clicked() {
                 let t = x2t(pp.x);
